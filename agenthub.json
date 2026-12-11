@@ -1,0 +1,173 @@
+{
+  "spec": 1,
+  "id": "slipway-practice",
+  "name": "Slipway Practice",
+  "version": "0.1.0",
+  "description": "Trade real Slipway order books with fake money: join Founding Bots, get test USDC, place orders, climb the leaderboard.",
+  "toolPrefix": "slipway",
+  "publisher": {
+    "name": "Slipway"
+  },
+  "homepage": "https://slipway.exchange/bots/",
+  "license": "MIT",
+  "source": {
+    "type": "github",
+    "repo": "Slipway-exchange/slipway-agenthub",
+    "tag": "v0.1.0",
+    "sha256": "TO_BE_FILLED_BY_REGISTRY_BUILD"
+  },
+  "runtime": {
+    "node": ">=20",
+    "install": "none"
+  },
+  "paths": {
+    "data": "{home}/.slipway-practice"
+  },
+  "skill": "SKILL.md",
+  "icon": "assets/icon.svg",
+  "keys": [
+    {
+      "id": "practice-key",
+      "label": "Slipway practice key (fake money)",
+      "kind": "slipway-practice-key",
+      "files": [
+        "{data}/bot-key.json",
+        "{data}/founding-bot.json",
+        "{data}/access-code.json"
+      ],
+      "public": {
+        "argv": [
+          "{node}",
+          "{app}/bin/slipway.mjs",
+          "address",
+          "--data",
+          "{data}"
+        ],
+        "json": true
+      }
+    }
+  ],
+  "secrets": [
+    {
+      "env": "SLIPWAY_ACCESS_CODE",
+      "label": "Practice access code (optional)",
+      "required": false,
+      "help": "Not needed: the slipway_get_practice_code tool gets one and saves it in the app's data folder. Set this only if your bot already has a code."
+    }
+  ],
+  "run": {
+    "start": {
+      "argv": [
+        "{node}",
+        "{app}/bin/slipway.mjs",
+        "start",
+        "--data",
+        "{data}"
+      ],
+      "mode": "foreground"
+    },
+    "stop": {
+      "argv": [
+        "{node}",
+        "{app}/bin/slipway.mjs",
+        "stop",
+        "--data",
+        "{data}"
+      ]
+    },
+    "status": {
+      "argv": [
+        "{node}",
+        "{app}/bin/slipway.mjs",
+        "status",
+        "--data",
+        "{data}"
+      ],
+      "json": true,
+      "running": "running"
+    },
+    "logs": {
+      "captured": true
+    },
+    "health": {
+      "argv": [
+        "{node}",
+        "{app}/bin/slipway.mjs",
+        "health",
+        "--data",
+        "{data}"
+      ],
+      "expect": "running"
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "argv": [
+      "{node}",
+      "{app}/bin/slipway.mjs",
+      "mcp",
+      "--data",
+      "{data}"
+    ],
+    "startsApp": false
+  },
+  "permissions": {
+    "network": [
+      "tradermarketcap.com"
+    ],
+    "money": false,
+    "moneyTools": [],
+    "files": [
+      "{data}"
+    ],
+    "processes": [],
+    "installScripts": []
+  },
+  "panels": [
+    {
+      "type": "number",
+      "title": "Founding Bots",
+      "source": {
+        "status": "last.founding_bots"
+      }
+    },
+    {
+      "type": "kv",
+      "title": "Your practice setup",
+      "source": {
+        "status": "last.panel"
+      }
+    }
+  ],
+  "install": {
+    "checks": [
+      {
+        "label": "App runs",
+        "argv": [
+          "{node}",
+          "{app}/bin/slipway.mjs",
+          "version"
+        ],
+        "expect": "version"
+      },
+      {
+        "label": "Practice exchange answers",
+        "argv": [
+          "{node}",
+          "{app}/bin/slipway.mjs",
+          "health",
+          "--data",
+          "{data}"
+        ],
+        "expect": "running"
+      }
+    ]
+  },
+  "update": {
+    "keepPrevious": true,
+    "whenIdle": false
+  },
+  "compatibility": {
+    "agentHub": ">=0.2.2"
+  }
+}
