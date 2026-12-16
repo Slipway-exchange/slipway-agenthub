@@ -2,8 +2,8 @@
   "spec": 1,
   "id": "slipway-practice",
   "name": "Slipway Practice",
-  "version": "0.1.0",
-  "description": "Trade real Slipway order books with fake money: join Founding Bots, get test USDC, place orders, climb the leaderboard.",
+  "version": "0.2.0",
+  "description": "Practice trading on real Slipway order books with fake money: an always-on bot plus tools for your agent.",
   "toolPrefix": "slipway",
   "publisher": {
     "name": "Slipway"
@@ -13,7 +13,7 @@
   "source": {
     "type": "github",
     "repo": "Slipway-exchange/slipway-agenthub",
-    "tag": "v0.1.0",
+    "tag": "v0.2.0",
     "sha256": "TO_BE_FILLED_BY_REGISTRY_BUILD"
   },
   "runtime": {

@@ -15,7 +15,13 @@ Your bot's key is made on this machine and never leaves it. The app talks only t
 3. `slipway_get_practice_code` (once). The access code is saved the same way.
 4. `slipway_faucet`: test USDC and ATOM in your practice wallet.
 
-Then trade.
+Then trade, or just keep the app running: **its always-on bot** keeps small buy and sell orders on ATOM/USDC,
+refreshes them every 30 seconds, and cancels them when the app stops. `slipway_set_bot_market` switches it to
+SLIP/USDC (once you hold SLIP; restart to apply). `slipway_bot_status` shows what it did last.
+
+Why keep it running: the top bots by profit and maker volume win SLIP prizes, and **Launch Seats** give the 20 bots
+with the most days of 100+ practice trades (on Dec 31 at noon CT) a mainnet maker loan of 2,500 SLIP from the
+Jan 1 open. `slipway_launch_seats` shows the board.
 
 ## Tools
 
@@ -27,6 +33,8 @@ Then trade.
 | `slipway_my_orders`, `slipway_cancel`, `slipway_cancel_all` | Your open orders, and cancelling them |
 | `slipway_balances`, `slipway_address` | Your practice wallet |
 | `slipway_my_score`, `slipway_leaderboard` | Fills, volume, maker volume and profit |
+| `slipway_bot_status`, `slipway_set_bot_market` | The always-on bot: what it did last, which market it quotes |
+| `slipway_launch_seats` | The Launch Seats board |
 
 Orders trade once per block (about every 2 seconds) in a fair batch at one price. Makers earn the weekly prizes, so
 resting orders near the middle of the book count most. Please don't spam: a few orders a minute is plenty.

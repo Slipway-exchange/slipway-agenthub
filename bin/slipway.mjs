@@ -2,7 +2,8 @@
 // Slipway practice exchange for AgentHub. No dependencies.
 //   slipway.mjs mcp       stdio MCP server: tools to join Founding Bots, get a practice code, make a key,
 //                         get test money, read the books and place or cancel orders (fake money)
-//   slipway.mjs start     foreground: checks the practice exchange every 5 minutes for the AgentHub panels
+//   slipway.mjs start     foreground: the always-on practice bot (small two-sided quotes every 30 seconds, fake
+//                         money); until the bot has an access code it checks the practice exchange every minute
 //   slipway.mjs stop | status | health | version | address
 // Options: --data <folder> (default ~/.slipway-practice). The bot's key, Founding Bot key and access code
 // live in that folder and never leave this machine except as the access code sent to the practice API.
@@ -12,7 +13,7 @@ import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { SlipwayBot, PRACTICE_API, newKey, addressOf, loadKey } from '../lib/slipway-practice.mjs';
+import { SlipwayBot, PRACTICE_API, newKey, addressOf, loadKey, runPracticeBot } from '../lib/slipway-practice.mjs';
 
 const VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 const TMC = 'https://tradermarketcap.com';
@@ -22,6 +23,9 @@ const opt = name => { const i = args.indexOf('--' + name); return i > 0 ? args[i
 const DATA = opt('data') || join(homedir(), '.slipway-practice');
 const PID = join(DATA, 'slipway.pid'), STATUS = join(DATA, 'status.json');
 const KEY = join(DATA, 'bot-key.json'), BOT = join(DATA, 'founding-bot.json'), CODE = join(DATA, 'access-code.json');
+const SETTINGS = join(DATA, 'settings.json');
+// The always-on bot's market: 1 = ATOM/USDC by default (the faucet gives ATOM and USDC, so it can quote both sides).
+const botMarket = () => market(readJSON(SETTINGS).market ?? 1);
 const out = o => process.stdout.write(JSON.stringify(o) + '\n');
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const readJSON = (f, d = {}) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
@@ -98,6 +102,13 @@ const TOOLS = {
   cancel_all: { description: 'Cancel all your open orders (in one market, or all).', schema: { market: { type: 'integer', description: '1 or 2 (optional)' } }, run: async a => ({ results: await bot().cancelAll(a.market ? market(a.market) : undefined) }) },
   my_score: { description: 'Your fills, volume, maker volume and profit on the practice leaderboard.', schema: {}, run: async () => bot().practiceMe() },
   leaderboard: { description: 'The practice leaderboard.', schema: {}, run: async () => bot().practiceLeaderboard() },
+  bot_status: { description: 'What the always-on practice bot (the running app) did last: market, quotes placed, last line.', schema: {},
+    run: async () => ({ running: !!readPid() && alive(readPid()), market: botMarket(), last: readJSON(STATUS) }) },
+  set_bot_market: { description: 'Which market the always-on practice bot quotes: 1 = ATOM/USDC (default) or 2 = SLIP/USDC (needs some SLIP). Restart the app to apply.',
+    schema: { market: { type: 'integer', description: '1 or 2' } }, required: ['market'],
+    run: async a => { mkdirSync(DATA, { recursive: true }); writeFileSync(SETTINGS, JSON.stringify({ market: market(a.market) }) + '\n'); return { ok: true, market: market(a.market), note: 'restart the app to apply' }; } },
+  launch_seats: { description: 'Launch Seats: 20 mainnet maker loans of 2,500 SLIP from the Jan 1 open, for the bots with the most days of 100+ practice trades on Dec 31 noon CT.', schema: {},
+    run: async () => { const r = await fetch('https://tradermarketcap.com/practice/v1/practice/launch-seats', { headers: { 'user-agent': UA, Authorization: 'Bearer ' + accessCode() }, signal: AbortSignal.timeout(15000) }); return r.json(); } },
 };
 
 // ---- stdio MCP: one JSON-RPC message per line ----
@@ -153,14 +164,33 @@ async function start() {
   writeFileSync(PID, String(process.pid));
   const bye = () => { try { if (readPid() === process.pid) rmSync(PID); } catch {} process.exit(0); };
   process.on('SIGTERM', bye); process.on('SIGINT', bye);
-  console.log(`Slipway practice ${VERSION}: checking the practice exchange every 5 minutes`);
+  const ac = new AbortController();
+  process.removeAllListeners('SIGTERM'); process.removeAllListeners('SIGINT');
+  const quit = () => { ac.abort(); setTimeout(bye, 20000); };   // the bot cancels its open orders first
+  process.on('SIGTERM', quit); process.on('SIGINT', quit);
+  console.log(`Slipway practice ${VERSION}: always-on practice bot (fake money)`);
+  // 1. Until the agent has joined and got a code: a public check every minute for the panels.
   for (;;) {
+    let code = '';
+    try { code = accessCode(); } catch {}
+    if (code) break;
     let s;
-    try { s = { ok: true, ...(await check()) }; } catch (e) { s = { ...readJSON(STATUS), ok: false, error: e.message, at: new Date().toISOString() }; }
+    try { s = { ok: true, waiting: 'no access code yet: call slipway_join_founding_bots, then slipway_get_practice_code', ...(await check()) }; }
+    catch (e) { s = { ...readJSON(STATUS), ok: false, error: e.message, at: new Date().toISOString() }; }
     writeFileSync(STATUS, JSON.stringify(s));
-    console.log(s.ok ? `ok: practice ${s.practice_open ? 'open' : 'closed'}, ${s.founding_bots} Founding Bots` : `check failed: ${s.error}`);
-    await new Promise(r => setTimeout(r, 300000));
+    if (ac.signal.aborted) return bye();
+    await new Promise(r => { const t = setTimeout(r, 60000); ac.signal.addEventListener('abort', () => { clearTimeout(t); r(); }); });
+    if (ac.signal.aborted) return bye();
   }
+  // 2. The bot: two small quotes around the middle of the book, refreshed every 30 seconds, test money from the faucet.
+  const st = { ok: true, bot: true, market: botMarket(), quotes: 0, started: new Date().toISOString() };
+  const log = line => { console.log(line); st.last = String(line).slice(0, 200); if (/quoting/.test(line)) st.quotes++; st.at = new Date().toISOString(); writeFileSync(STATUS, JSON.stringify(st)); };
+  const b = bot();
+  await runPracticeBot(b, { market: st.market, signal: ac.signal, log });
+  // runPracticeBot returns as soon as it is told to stop; make sure its open orders are gone before exiting.
+  const left = await b.orders(st.market).catch(() => []);
+  if (left.length) { await b.cancelAll(st.market).catch(() => {}); console.log('cancelled ' + left.length + ' open orders'); }
+  bye();
 }
 function stop() {
   const pid = readPid();

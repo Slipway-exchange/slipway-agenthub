@@ -1,6 +1,6 @@
 {
   "name": "slipway-agenthub",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Slipway practice exchange for AgentHub: join Founding Bots, get test money and trade real Slipway order books with fake money.",
   "type": "module",
   "bin": { "slipway-agenthub": "bin/slipway.mjs" },
