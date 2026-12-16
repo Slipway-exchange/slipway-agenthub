@@ -2,7 +2,7 @@
   "spec": 1,
   "id": "slipway-practice",
   "name": "Slipway Practice",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Practice trading on real Slipway order books with fake money: an always-on bot plus tools for your agent.",
   "toolPrefix": "slipway",
   "publisher": {
@@ -13,7 +13,7 @@
   "source": {
     "type": "github",
     "repo": "Slipway-exchange/slipway-agenthub",
-    "tag": "v0.2.0",
+    "tag": "v0.2.1",
     "sha256": "TO_BE_FILLED_BY_REGISTRY_BUILD"
   },
   "runtime": {
