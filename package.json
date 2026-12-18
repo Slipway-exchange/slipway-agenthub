@@ -1,12 +1,21 @@
 {
   "name": "slipway-agenthub",
-  "version": "0.2.1",
-  "description": "Slipway practice exchange for AgentHub: join Founding Bots, get test money and trade real Slipway order books with fake money.",
+  "version": "0.3.0",
+  "description": "Slipway Trading Bot for AgentHub: practice free with fake money on Slipway's test network, then trade live with a trade-only bot key.",
   "type": "module",
-  "bin": { "slipway-agenthub": "bin/slipway.mjs" },
-  "scripts": { "test": "node --test test/*.test.mjs" },
-  "engines": { "node": ">=20" },
+  "bin": {
+    "slipway-agenthub": "bin/slipway.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "license": "MIT",
   "homepage": "https://slipway.exchange/bots/",
-  "repository": { "type": "git", "url": "git+https://github.com/Slipway-exchange/slipway-agenthub.git" }
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Slipway-exchange/slipway-agenthub.git"
+  }
 }

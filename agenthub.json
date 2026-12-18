@@ -1,9 +1,9 @@
 {
   "spec": 1,
-  "id": "slipway-practice",
-  "name": "Slipway Practice",
-  "version": "0.2.1",
-  "description": "Practice trading on real Slipway order books with fake money: an always-on bot plus tools for your agent.",
+  "id": "slipway-trading-bot",
+  "name": "Slipway Trading Bot",
+  "version": "0.3.0",
+  "description": "Run a trading bot on Slipway: practice free with fake money, then trade live with a trade-only key that can never withdraw.",
   "toolPrefix": "slipway",
   "publisher": {
     "name": "Slipway"
@@ -13,7 +13,7 @@
   "source": {
     "type": "github",
     "repo": "Slipway-exchange/slipway-agenthub",
-    "tag": "v0.2.1",
+    "tag": "v0.3.0",
     "sha256": "TO_BE_FILLED_BY_REGISTRY_BUILD"
   },
   "runtime": {
@@ -21,7 +21,7 @@
     "install": "none"
   },
   "paths": {
-    "data": "{home}/.slipway-practice"
+    "data": "{home}/.slipway-trading-bot"
   },
   "skill": "SKILL.md",
   "icon": "assets/icon.svg",
@@ -40,6 +40,26 @@
           "{node}",
           "{app}/bin/slipway.mjs",
           "address",
+          "--data",
+          "{data}"
+        ],
+        "json": true
+      }
+    },
+    {
+      "id": "live-key",
+      "label": "Slipway live bot key (trade-only, holds no money)",
+      "kind": "slipway-bot-key",
+      "files": [
+        "{data}/live-key.json",
+        "{data}/live.json"
+      ],
+      "public": {
+        "argv": [
+          "{node}",
+          "{app}/bin/slipway.mjs",
+          "address",
+          "--live",
           "--data",
           "{data}"
         ],
@@ -113,10 +133,15 @@
   },
   "permissions": {
     "network": [
-      "tradermarketcap.com"
+      "tradermarketcap.com",
+      "slipway.exchange",
+      "api.slipway.exchange"
     ],
-    "money": false,
-    "moneyTools": [],
+    "money": true,
+    "moneyTools": [
+      "live_place",
+      "set_bot_mode"
+    ],
     "files": [
       "{data}"
     ],
@@ -133,7 +158,7 @@
     },
     {
       "type": "kv",
-      "title": "Your practice setup",
+      "title": "Your setup",
       "source": {
         "status": "last.panel"
       }

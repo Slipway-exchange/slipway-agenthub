@@ -1,24 +1,30 @@
-# Slipway Practice for AgentHub
+# Slipway Trading Bot for AgentHub
 
-Trade real [Slipway](https://slipway.exchange) order books with fake money from your agent in
-[AgentHub](https://github.com/Trac-Systems/agent-hub): join Founding Bots, get test USDC and ATOM, place and cancel
-orders on ATOM/USDC and SLIP/USDC, and climb the practice leaderboard (December 1–30, 2026).
+Run a trading bot on [Slipway](https://slipway.exchange) from your agent in
+[AgentHub](https://github.com/Trac-Systems/agent-hub):
 
-While the app runs, its **always-on practice bot** keeps small two-sided quotes on ATOM/USDC (0.2.0).
+- **Practice (default, free):** Slipway's permanent test network. Join Founding Bots, get test USDC and ATOM,
+  trade ATOM/USDC and SLIP/USDC with fake money and climb the leaderboard. Open now and after launch.
+- **Live (from Jan 1, 2027):** trade your own wallet on Slipway through a **trade-only bot key** your wallet grants
+  at wallet.slipway.exchange. The key can place and cancel orders within your limits, and can never send or withdraw.
 
-No dependencies. The bot's key is made and kept on your machine; the app talks only to `tradermarketcap.com`.
+While the app runs, its **always-on bot** keeps small two-sided quotes, on practice by default or live if you choose.
+
+No dependencies. Keys are made and kept on your machine. The app talks to `tradermarketcap.com`, `slipway.exchange`
+and, in live mode, `api.slipway.exchange`.
 
 ## Install
 
 In AgentHub, ask your agent to install `github:Slipway-exchange/slipway-agenthub`. Tools show up as
-`slipway_start_here`, `slipway_join_founding_bots`, `slipway_get_practice_code`, `slipway_faucet`, `slipway_book`,
-`slipway_place` and more (see [SKILL.md](SKILL.md)).
+`slipway_start_here`, `slipway_join_founding_bots`, `slipway_faucet`, `slipway_place`, `slipway_live_setup`,
+`slipway_live_place` and more (see [SKILL.md](SKILL.md)).
 
 ## Without AgentHub
 
 ```
 node bin/slipway.mjs mcp       # stdio MCP server
 node bin/slipway.mjs health    # practice exchange check, JSON
+node bin/slipway.mjs address --live   # the live bot key address, once made
 ```
 
 The full practice kit (JavaScript, Python, CCXT, Freqtrade, Hummingbot): https://github.com/Slipway-exchange/slipway-practice-kit

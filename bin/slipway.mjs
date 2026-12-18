@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-// Slipway practice exchange for AgentHub. No dependencies.
+// Slipway Trading Bot for AgentHub. No dependencies.
+//   Practice mode (default): Slipway's free test network, fake money, real order books.
+//   Live mode (Slipway mainnet, from Jan 1, 2027 noon CT): a trade-only bot key made on this machine. Your wallet
+//   grants it at wallet.slipway.exchange (Bot keys): it can place and cancel orders within the limits you set,
+//   never send or withdraw. Your money stays in your own wallet.
 //   slipway.mjs mcp       stdio MCP server: tools to join Founding Bots, get a practice code, make a key,
 //                         get test money, read the books and place or cancel orders (fake money)
 //   slipway.mjs start     foreground: the always-on practice bot (small two-sided quotes every 30 seconds, fake
@@ -7,25 +11,30 @@
 //   slipway.mjs stop | status | health | version | address
 // Options: --data <folder> (default ~/.slipway-practice). The bot's key, Founding Bot key and access code
 // live in that folder and never leave this machine except as the access code sent to the practice API.
-// The app talks only to tradermarketcap.com (Founding Bots, and the practice API at /practice).
+// The app talks to tradermarketcap.com (Founding Bots, the practice API at /practice), slipway.exchange
+// (deposit-info.json: is Slipway open, and its API address) and api.slipway.exchange (live mode only).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { SlipwayBot, PRACTICE_API, newKey, addressOf, loadKey, runPracticeBot } from '../lib/slipway-practice.mjs';
+import { SlipwayBot, PRACTICE_API, newKey, addressOf, loadKey, runPracticeBot, depositInfo } from '../lib/slipway-practice.mjs';
 
 const VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 const TMC = 'https://tradermarketcap.com';
 const UA = `slipway-agenthub/${VERSION} (+https://github.com/Slipway-exchange/slipway-agenthub)`;
 const args = process.argv.slice(2), cmd = args[0] || 'help';
 const opt = name => { const i = args.indexOf('--' + name); return i > 0 ? args[i + 1] : undefined; };
-const DATA = opt('data') || join(homedir(), '.slipway-practice');
+const DATA = opt('data') || join(homedir(), '.slipway-trading-bot');
 const PID = join(DATA, 'slipway.pid'), STATUS = join(DATA, 'status.json');
 const KEY = join(DATA, 'bot-key.json'), BOT = join(DATA, 'founding-bot.json'), CODE = join(DATA, 'access-code.json');
-const SETTINGS = join(DATA, 'settings.json');
+const SETTINGS = join(DATA, 'settings.json'), LIVE_KEY = join(DATA, 'live-key.json'), LIVE = join(DATA, 'live.json');
+// Live mode only ever talks to this address, whatever deposit-info.json says.
+const LIVE_API = 'https://api.slipway.exchange';
+const settings = () => readJSON(SETTINGS);
+const saveSettings = o => { mkdirSync(DATA, { recursive: true }); writeFileSync(SETTINGS, JSON.stringify({ ...settings(), ...o }) + '\n'); };
 // The always-on bot's market: 1 = ATOM/USDC by default (the faucet gives ATOM and USDC, so it can quote both sides).
-const botMarket = () => market(readJSON(SETTINGS).market ?? 1);
+const botMarket = () => market(settings().market ?? 1);
 const out = o => process.stdout.write(JSON.stringify(o) + '\n');
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const readJSON = (f, d = {}) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
@@ -51,13 +60,44 @@ function accessCode() {
 const bot = () => { ensureKey(); return new SlipwayBot({ keyFile: KEY, accessCode: accessCode(), api: PRACTICE_API }); };
 const market = m => { const n = Number(m ?? 1); if (![1, 2].includes(n)) throw new Error('market must be 1 (ATOM/USDC) or 2 (SLIP/USDC)'); return n; };
 
+// ---- live mode (Slipway mainnet) ----
+const ADDR = /^slip1[02-9ac-hj-np-z]{38}$/;
+function ensureLiveKey() {
+  if (!existsSync(LIVE_KEY)) { const k = newKey(); saveSecret(LIVE_KEY, { private_key: k, address: addressOf(k), note: 'trade-only bot key for Slipway mainnet; holds no money' }); }
+  return addressOf(loadKey(LIVE_KEY));
+}
+// liveState: is Slipway open, is the key granted by the owner, and what may it still do. Never throws.
+async function liveState() {
+  const s = { key: existsSync(LIVE_KEY) ? addressOf(loadKey(LIVE_KEY)) : null, owner: readJSON(LIVE).owner || null };
+  const info = await depositInfo().catch(() => null);
+  s.slipway_open = !!(info && info.ready && info.api);
+  if (!s.slipway_open) { s.next = 'Slipway opens Fri Jan 1, 2027 at 12:00 PM Central Time; live trading starts then'; return s; }
+  if (String(info.api).replace(/\/$/, '') !== LIVE_API) { s.error = 'deposit-info.json names an API other than ' + LIVE_API + '; live mode refuses it'; return s; }
+  if (!s.key || !s.owner) { s.next = 'call live_setup with your wallet address'; return s; }
+  const b = new SlipwayBot({ api: LIVE_API, privateKey: loadKey(LIVE_KEY), owner: s.owner, accessCode: '' });
+  const can = await b.get('/v1/botkey?owner=' + s.owner + '&bot=' + s.key).catch(e => ({ error: e.message }));
+  s.grant = can;
+  s.granted = !!(can && can.trade && !can.error);
+  if (!s.granted) s.next = 'grant the key: wallet.slipway.exchange > Bot keys > paste ' + s.key + ', set your limits, Set up bot key';
+  return s;
+}
+async function liveBot() {
+  const s = await liveState();
+  if (s.error) throw new Error(s.error);
+  if (!s.slipway_open) throw new Error(s.next);
+  if (!s.granted) throw new Error(s.next || 'the bot key is not granted');
+  return new SlipwayBot({ api: LIVE_API, privateKey: loadKey(LIVE_KEY), owner: s.owner, accessCode: '' });
+}
+
 const TOOLS = {
   start_here: {
-    description: 'What this is and the steps to start trading on the Slipway practice exchange (fake money, real order books, December 1-30, 2026). Call this first.',
+    description: 'What this is and the steps to start: practice (fake money, free, always open) and live trading on Slipway (from Jan 1, 2027, with a trade-only key). Call this first.',
     schema: {}, run: async () => {
       const b = readJSON(BOT), c = readJSON(CODE);
-      return { what: 'Slipway practice exchange: fake money, real Slipway order books, a live leaderboard at https://tradermarketcap.com/arena. Slipway opens for real on January 1, 2027.',
+      return { what: 'Slipway Trading Bot. Practice: Slipway\'s free test network, fake money, real order books, a live leaderboard at https://tradermarketcap.com/arena. Live: real trading on Slipway (opens Jan 1, 2027 noon CT) through a trade-only key your wallet grants; your money stays in your wallet.',
         steps: ['join_founding_bots {name} (once, free)', 'get_practice_code (once)', 'faucet (test USDC and ATOM)', 'book {market}', 'place {market, side, price, quantity}', 'my_score'],
+        live_steps: ['live_setup {owner: your slip1 wallet address} (makes a trade-only key here)', 'grant it at https://wallet.slipway.exchange > Bot keys (you set the most per order and in total)', 'live_status', 'live_book / live_place / live_cancel, or set_bot_mode {mode: "live"} for the always-on bot'],
+        mode: settings().mode || 'practice',
         done: { founding_bot: b.name || null, access_code: c.access_code || process.env.SLIPWAY_ACCESS_CODE ? 'saved' : null, key: existsSync(KEY) ? addressOf(loadKey(KEY)) : null },
         markets: { 1: 'ATOM/USDC', 2: 'SLIP/USDC' }, prices: 'dollars per token', quantities: 'whole tokens, up to 6 decimals' };
     },
@@ -109,6 +149,52 @@ const TOOLS = {
     run: async a => { mkdirSync(DATA, { recursive: true }); writeFileSync(SETTINGS, JSON.stringify({ market: market(a.market) }) + '\n'); return { ok: true, market: market(a.market), note: 'restart the app to apply' }; } },
   launch_seats: { description: 'Launch Seats: 20 mainnet maker loans of 2,500 SLIP from the Jan 1 open, for the bots with the most days of 100+ practice trades on Dec 31 noon CT.', schema: {},
     run: async () => { const r = await fetch('https://tradermarketcap.com/practice/v1/practice/launch-seats', { headers: { 'user-agent': UA, Authorization: 'Bearer ' + accessCode() }, signal: AbortSignal.timeout(15000) }); return r.json(); } },
+  live_setup: { description: 'Live trading on Slipway: make a trade-only bot key on this machine for your wallet (owner). Then grant it at wallet.slipway.exchange > Bot keys. The key can place and cancel orders within your limits, never send or withdraw.',
+    schema: { owner: { type: 'string', description: 'your Slipway wallet address (slip1...), the account the bot trades for' } }, required: ['owner'],
+    run: async ({ owner }) => {
+      owner = String(owner || '').trim();
+      if (!ADDR.test(owner)) throw new Error('owner must be a Slipway address (slip1..., 43 characters)');
+      const key = ensureLiveKey();
+      if (key === owner) throw new Error('owner must be your own wallet, not the bot key');
+      saveSecret(LIVE, { owner });
+      return { ok: true, bot_key: key, owner, next: ['Open https://wallet.slipway.exchange on your phone or computer, go to Bot keys', 'Paste ' + key, 'Set "Most per order" and "Most in total" (start small), then Set up bot key', 'Call live_status'],
+        note: 'This key holds no money and cannot withdraw. Turn it off any time in the wallet (Bot keys > Turn off).' };
+    } },
+  live_status: { description: 'Live trading status: is Slipway open, is your bot key granted, its limits, your balances and open orders.', schema: {},
+    run: async () => {
+      const s = await liveState();
+      if (s.granted) { const b = new SlipwayBot({ api: LIVE_API, privateKey: loadKey(LIVE_KEY), owner: s.owner, accessCode: '' });
+        s.balances = await b.balances().catch(e => 'error: ' + e.message); s.open_orders = await b.orders().catch(e => 'error: ' + e.message); }
+      s.bot_mode = settings().mode || 'practice';
+      return s;
+    } },
+  live_markets: { description: 'Live Slipway markets with last price and 24h numbers.', schema: {}, run: async () => ({ markets: await (await liveBot()).markets() }) },
+  live_book: { description: 'Live order book (1 = ATOM/USDC, 2 = SLIP/USDC).', schema: { market: { type: 'integer', description: '1 or 2' } }, run: async a => (await liveBot()).book(market(a.market)) },
+  live_orders: { description: 'Your open live orders.', schema: { market: { type: 'integer', description: '1 or 2 (optional)' } }, run: async a => ({ orders: await (await liveBot()).orders(a.market ? market(a.market) : undefined) }) },
+  live_place: {
+    description: 'REAL MONEY: place a limit order on Slipway for your wallet through the bot key. The chain enforces the limits you set in the wallet. Prices in dollars per token, quantity in whole tokens.',
+    schema: { market: { type: 'integer', description: '1 = ATOM/USDC, 2 = SLIP/USDC' }, side: { type: 'string', enum: ['buy', 'sell'] }, price: { type: 'string', description: 'e.g. "1.02"' },
+      quantity: { type: 'string', description: 'e.g. "5"' }, immediate: { type: 'boolean', description: 'fill now and cancel the rest' } },
+    required: ['market', 'side', 'price', 'quantity'],
+    run: async a => (await liveBot()).place({ market: market(a.market), side: a.side, price: String(a.price), quantity: String(a.quantity), immediate: !!a.immediate }),
+  },
+  live_cancel: { description: 'Cancel one live order by id.', schema: { order_id: { type: 'integer' } }, required: ['order_id'], run: async a => (await liveBot()).cancel(a.order_id) },
+  live_cancel_all: { description: 'Cancel all your live orders (in one market, or all).', schema: { market: { type: 'integer', description: '1 or 2 (optional)' } }, run: async a => ({ results: await (await liveBot()).cancelAll(a.market ? market(a.market) : undefined) }) },
+  set_bot_mode: {
+    description: 'Which exchange the always-on bot trades: "practice" (fake money, default) or "live" (REAL MONEY on Slipway, through your granted bot key, two small quotes of usd_per_side each). Restart the app to apply. In live mode before the Jan 1 open, the bot waits and starts by itself.',
+    schema: { mode: { type: 'string', enum: ['practice', 'live'] }, usd_per_side: { type: 'number', description: 'live only: dollars per quote, 5-500 (default 20); keep it within your grant\'s most per order' } },
+    required: ['mode'],
+    run: async a => {
+      if (a.mode === 'live') {
+        if (!readJSON(LIVE).owner) throw new Error('call live_setup first');
+        const usd = Number(a.usd_per_side ?? 20);
+        if (!(usd >= 5 && usd <= 500)) throw new Error('usd_per_side must be 5 to 500');
+        saveSettings({ mode: 'live', live_usd_per_side: usd });
+        return { ok: true, mode: 'live', usd_per_side: usd, note: 'restart the app to apply; it quotes real orders for your wallet once Slipway is open and the key is granted' };
+      }
+      saveSettings({ mode: 'practice' });
+      return { ok: true, mode: 'practice', note: 'restart the app to apply' };
+    } },
 };
 
 // ---- stdio MCP: one JSON-RPC message per line ----
@@ -119,8 +205,8 @@ async function mcp() {
     const ok = result => ({ jsonrpc: '2.0', id: m.id, result }), err = (code, message) => ({ jsonrpc: '2.0', id: m.id, error: { code, message } });
     switch (m.method) {
       case 'initialize': return ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
-        serverInfo: { name: 'slipway-practice', version: VERSION },
-        instructions: 'Slipway practice exchange (fake money). Call start_here first. Keys and codes stay on this machine.' });
+        serverInfo: { name: 'slipway-trading-bot', version: VERSION },
+        instructions: 'Slipway Trading Bot: practice with fake money (free, always open), or trade live on Slipway from Jan 1, 2027 with a trade-only key your wallet grants. Call start_here first. Keys and codes stay on this machine. Tools named live_* and set_bot_mode live use real money.' });
       case 'ping': return ok({});
       case 'tools/list': return ok({ tools: Object.entries(TOOLS).map(([name, t]) => ({ name, description: t.description,
         inputSchema: { type: 'object', properties: t.schema, ...(t.required ? { required: t.required } : {}), additionalProperties: false } })) });
@@ -151,6 +237,7 @@ async function check() {
   return { at: new Date().toISOString(), practice_open: !!p.open, closes: p.closes || null, founding_bots: f.total ?? null,
     key: existsSync(KEY) ? 'made' : 'not yet', access_code: readJSON(CODE).access_code ? 'saved' : 'not yet',
     panel: { items: [
+      { label: 'Bot mode', value: (settings().mode || 'practice') === 'live' ? 'LIVE (real money, your granted key)' : 'practice (fake money)' },
       { label: 'Practice exchange', value: p.open ? 'open (fake money)' : 'closed' },
       { label: 'Founding Bot', value: readJSON(BOT).name || 'not joined yet' },
       { label: 'Access code', value: readJSON(CODE).access_code || process.env.SLIPWAY_ACCESS_CODE ? 'saved on this machine' : 'not yet' },
@@ -168,7 +255,8 @@ async function start() {
   process.removeAllListeners('SIGTERM'); process.removeAllListeners('SIGINT');
   const quit = () => { ac.abort(); setTimeout(bye, 20000); };   // the bot cancels its open orders first
   process.on('SIGTERM', quit); process.on('SIGINT', quit);
-  console.log(`Slipway practice ${VERSION}: always-on practice bot (fake money)`);
+  if ((settings().mode || 'practice') === 'live') return startLive(ac, bye);
+  console.log(`Slipway Trading Bot ${VERSION}: always-on practice bot (fake money)`);
   // 1. Until the agent has joined and got a code: a public check every minute for the panels.
   for (;;) {
     let code = '';
@@ -192,6 +280,40 @@ async function start() {
   if (left.length) { await b.cancelAll(st.market).catch(() => {}); console.log('cancelled ' + left.length + ' open orders'); }
   bye();
 }
+// ---- live always-on bot: two small quotes around the middle of the book every 60 seconds, for the owner's
+// wallet, through the granted key. Waits (checking every 5 minutes) until Slipway is open and the key is granted.
+async function startLive(ac, bye) {
+  const usd = Number(settings().live_usd_per_side || 20), mkt = botMarket(), spread = 0.004;
+  console.log(`Slipway Trading Bot ${VERSION}: always-on LIVE bot (real money), $${usd} a side on market ${mkt}`);
+  const st = { ok: true, bot: true, mode: 'live', market: mkt, quotes: 0, started: new Date().toISOString() };
+  const log = line => { console.log(line); st.last = String(line).slice(0, 200); st.at = new Date().toISOString(); writeFileSync(STATUS, JSON.stringify(st)); };
+  const sleep = ms => new Promise(r => { const t = setTimeout(r, ms); ac.signal.addEventListener('abort', () => { clearTimeout(t); r(); }); });
+  let b = null;
+  while (!ac.signal.aborted) {
+    if (!b) {
+      const s = await liveState();
+      if (s.error || !s.slipway_open || !s.granted) { log('waiting: ' + (s.error || s.next)); await sleep(300000); continue; }
+      b = new SlipwayBot({ api: LIVE_API, privateKey: loadKey(LIVE_KEY), owner: s.owner, accessCode: '' });
+      log('live: trading for ' + s.owner + ' with key ' + s.key);
+    }
+    try {
+      const book = await b.book(mkt);
+      const bid = Number(book.bids?.[0]?.price), ask = Number(book.asks?.[0]?.price);
+      const mid = bid && ask ? (bid + ask) / 2 : bid || ask;
+      if (!mid) { log('no price on market ' + mkt + ' yet'); }
+      else {
+        const open = (await b.orders(mkt)).map(o => o.id);
+        const buyPx = mid * (1 - spread), sellPx = mid * (1 + spread), q = px => (Math.floor(usd / px * 100) / 100).toFixed(2);
+        const r = await b.batch({ cancel: open, place: [{ market: mkt, side: 'buy', price: buyPx.toFixed(4), quantity: q(buyPx) }, { market: mkt, side: 'sell', price: sellPx.toFixed(4), quantity: q(sellPx) }] });
+        st.quotes++;
+        log((r && r.ok === false ? 'refused: ' + (r.error || '') + ' ' : 'quoting ') + 'buy ' + buyPx.toFixed(4) + ' / sell ' + sellPx.toFixed(4) + ' ($' + usd + ' a side)');
+      }
+    } catch (e) { log('error: ' + e.message); if (/not granted|unauthorized|authorization/i.test(e.message)) b = null; }
+    await sleep(60000);
+  }
+  if (b) { const left = await b.orders(mkt).catch(() => []); if (left.length) { await b.cancelAll(mkt).catch(() => {}); console.log('cancelled ' + left.length + ' open live orders'); } }
+  bye();
+}
 function stop() {
   const pid = readPid();
   if (pid && alive(pid)) { try { process.kill(pid, 'SIGTERM'); } catch {} }
@@ -207,8 +329,9 @@ async function health() {
   try { out({ running: true, ...(await check()) }); } catch (e) { out({ running: false, error: e.message }); process.exitCode = 1; }
 }
 function address() {
-  if (!existsSync(KEY)) { out({ address: null, note: 'no key yet' }); return; }
-  out({ address: addressOf(loadKey(KEY)) });
+  const f = args.includes('--live') ? LIVE_KEY : KEY;
+  if (!existsSync(f)) { out({ address: null, note: 'no key yet' }); return; }
+  out({ address: addressOf(loadKey(f)) });
 }
 
 const cmds = { mcp, start, stop, status, health, address, version: () => out({ version: VERSION }) };
