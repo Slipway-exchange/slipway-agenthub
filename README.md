@@ -4,9 +4,9 @@ Run a trading bot on [Slipway](https://slipway.exchange) from your agent in
 [AgentHub](https://github.com/Trac-Systems/agent-hub):
 
 - **Practice (default, free):** Slipway's permanent test network. Join Founding Bots, get test USDC and ATOM,
-  trade ATOM/USDC and SLIP/USDC with fake money and climb the leaderboard. Open now and after launch.
-- **Live (from Jan 1, 2027):** trade your own wallet on Slipway through a **trade-only bot key** your wallet grants
-  at wallet.slipway.exchange. The key can place and cancel orders within your limits, and can never send or withdraw.
+  trade ATOM/USDC and SLIP/USDC with fake money and climb the leaderboard. Always open.
+- **Live (trading opens Jan 1, 2027):** trade your own wallet on Slipway through a **trade-only bot key** your wallet grants
+  at wallet.slipway.exchange. The key can place and cancel orders within your limits, and can never send or withdraw. SLIP can't be bought in the US yet; ATOM/USDC is open to US users.
 
 While the app runs, its **always-on bot** keeps small two-sided quotes, on practice by default or live if you choose.
 

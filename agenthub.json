@@ -2,7 +2,7 @@
   "spec": 1,
   "id": "slipway-trading-bot",
   "name": "Slipway Trading Bot",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Run a trading bot on Slipway: practice free with fake money, then trade live with a trade-only key that can never withdraw.",
   "toolPrefix": "slipway",
   "publisher": {
@@ -13,7 +13,7 @@
   "source": {
     "type": "github",
     "repo": "Slipway-exchange/slipway-agenthub",
-    "tag": "v0.3.0",
+    "tag": "v0.4.0",
     "sha256": "TO_BE_FILLED_BY_REGISTRY_BUILD"
   },
   "runtime": {

@@ -1,6 +1,6 @@
 {
   "name": "slipway-agenthub",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Slipway Trading Bot for AgentHub: practice free with fake money on Slipway's test network, then trade live with a trade-only bot key.",
   "type": "module",
   "bin": {
